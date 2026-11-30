@@ -45,13 +45,6 @@ struct Args {
     #[arg(short, long, help = "Show debug messages")]
     debug: bool,
 
-    #[arg(
-        short = 'c',
-        long,
-        help = "specify a config.toml file containing tests to run"
-    )]
-    config: Option<PathBuf>,
-
     #[arg(help = "paths to scan for files")]
     scanfiles: Vec<PathBuf>,
 }
