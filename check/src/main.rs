@@ -231,8 +231,6 @@ async fn analyze_zip(
                 name,
                 size: entry.uncompressed_size(),
             });
-        } else {
-            continue;
         }
     }
 
