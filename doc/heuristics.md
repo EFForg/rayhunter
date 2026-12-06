@@ -94,4 +94,17 @@ This heuristic is experimental. It may produce a false positive if the device re
 
 *(disabled by default)*
 
-This analyzer is great for testing if your Rayhunter installation works. It will alert every time a new tower is seen (specifically every time a tower broadcasts a SIB1 message.) It is designed to be very noisy so we do not recommend leaving it on but if this alerts it means your Rayhunter device is working! 
+This analyzer is great for testing if your Rayhunter installation works. It will alert every time a new tower is seen (specifically every time a tower broadcasts a SIB1 message.) It is designed to be very noisy so we do not recommend leaving it on but if this alerts it means your Rayhunter device is working!
+
+## Adding a heuristic
+
+Heuristics are implemented as analyzers in `lib/src/analysis/`. A small existing analyzer such as `nas_null_cipher.rs` is a useful starting point.
+
+1. Create `lib/src/analysis/<name>.rs` and define an analyzer struct. Implement `Analyzer::metadata()` with a stable configuration key, its default-enabled state, a display name, a user-facing description, and a version. Implement `analyze_information_element()` to inspect the relevant `InformationElement` and return `Some(Event)` when the heuristic detects something notable, or `None` otherwise.
+2. Add `pub mod <name>;` to `lib/src/analysis/mod.rs`.
+3. Import the analyzer in `lib/src/analysis/analyzer.rs` and add it to the `all_analyzers()` list. The analyzer metadata is then used for configuration defaults and report metadata; there is no separate per-analyzer field in `AnalyzerConfig` to update.
+4. Add tests for the relevant messages and negative cases, and document the analyzer above with its purpose, severity, and known false-positive conditions.
+
+Keep per-message state small: analyzers run over every captured message and may run for hours. Use the event severity that matches the confidence and impact of the detection. If the heuristic depends on packet timestamps or skipped packets, also consider implementing `report_skipped_packet()` rather than relying only on parsed information elements.
+
+Run the Rust tests for the `rayhunter` package and `cargo fmt`/`cargo clippy` on the changed code before opening a pull request.
