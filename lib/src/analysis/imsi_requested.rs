@@ -287,6 +287,7 @@ impl ImsiRequestedAnalyzer {
             // LikelyValidAttachReject is a special case of Disconnect so after handling any special
             // behavior above, we transition to the standard Disconnect state.
             State::LikelyValidAttachReject => self.state = State::Disconnect,
+            // IMEISV doesn't change state, still alert on IMSI requests
             State::ImeisvRequest(_) | State::ImeisvResponse(_) => {}
             _ => self.state = next_state,
         }
