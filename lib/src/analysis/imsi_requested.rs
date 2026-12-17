@@ -93,6 +93,14 @@ fn is_ciphered(security_header: u8) -> bool {
     security_header == 2
 }
 
+fn weaker_security_header(a: u8, b: u8) -> u8 {
+    if !is_integrity_protected(a) || is_ciphered(b) {
+        a
+    } else {
+        b
+    }
+}
+
 fn within_ota_window(earlier: DateTime<FixedOffset>, later: DateTime<FixedOffset>) -> bool {
     let age = later - earlier;
     age >= chrono::TimeDelta::zero() && age <= OTA_COPY_MAX_AGE
@@ -449,6 +457,10 @@ impl Analyzer for ImsiRequestedAnalyzer {
                     )) = &rrc_payload.message
                         && let Some(header) = dl_nas_security_header(transfer)
                     {
+                        let header = match self.ota_security_header(timestamp) {
+                            Some(pending) => weaker_security_header(pending, header),
+                            None => header,
+                        };
                         self.last_dl_nas_security_header = Some((header, timestamp));
                     }
                 }
@@ -589,6 +601,17 @@ mod tests {
             events[0].message,
             "IMEISV requested without NAS integrity protection"
         );
+    }
+
+    #[test]
+    fn plain_imeisv_request_is_high_if_another_ota_copy_follows() {
+        let events = run(&[
+            nas(AUTH_RESPONSE),
+            dl_dcch(DL_PLAIN),
+            dl_dcch(DL_PROTECTED),
+            nas(ID_REQUEST_IMEISV),
+        ]);
+        assert_eq!(highs(&events), 1);
     }
 
     #[test]
