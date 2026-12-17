@@ -656,6 +656,21 @@ mod tests {
     }
 
     #[test]
+    fn imsi_request_after_protected_imeisv_exchange_is_still_high() {
+        let events = run(&[
+            nas(AUTH_RESPONSE),
+            dl_dcch(DL_PROTECTED),
+            nas(ID_REQUEST_IMEISV),
+            nas(ID_RESPONSE),
+            ul_dcch(UL_PROTECTED),
+            nas(ID_REQUEST_IMSI),
+        ]);
+        assert_eq!(highs(&events), 1);
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1].message, "Identity requested after auth request");
+    }
+
+    #[test]
     fn stale_ota_copy_is_not_trusted() {
         let events = run_timed(&[
             (nas(AUTH_RESPONSE), 0),
