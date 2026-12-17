@@ -105,6 +105,8 @@ pub enum State {
     AuthAccept,
     Disconnect,
     LikelyValidAttachReject,
+    ImeisvRequest(u8),
+    ImeisvResponse(u8),
 }
 
 pub struct ImsiRequestedAnalyzer {
@@ -234,6 +236,35 @@ impl ImsiRequestedAnalyzer {
                 self.timeout_counter = 0;
             }
 
+            (_, State::ImeisvRequest(header)) if is_ciphered(*header) => {
+                self.flag = Some(Event {
+                    event_type: EventType::Informational,
+                    message: "IMEISV requested with NAS integrity protection and ciphering, normal on some networks".to_string(),
+                });
+            }
+
+            (_, State::ImeisvRequest(header)) if is_integrity_protected(*header) => {
+                self.flag = Some(Event {
+                    event_type: EventType::Low,
+                    message: "IMEISV requested with NAS integrity protection but without ciphering"
+                        .to_string(),
+                });
+            }
+
+            (_, State::ImeisvRequest(_)) => {
+                self.flag = Some(Event {
+                    event_type: EventType::High,
+                    message: "IMEISV requested without NAS integrity protection".to_string(),
+                });
+            }
+
+            (_, State::ImeisvResponse(header)) if !is_ciphered(*header) => {
+                self.flag = Some(Event {
+                    event_type: EventType::High,
+                    message: "IMEISV sent without NAS ciphering".to_string(),
+                });
+            }
+
             // All other transitions proceeed
             _ => {
                 debug!(
@@ -243,12 +274,12 @@ impl ImsiRequestedAnalyzer {
             }
         }
 
-        // LikelyValidAttachReject is a special case of Disconnect so after handling any special
-        // behavior above, we transition to the standard Disconnect state.
-        if next_state == State::LikelyValidAttachReject {
-            self.state = State::Disconnect;
-        } else {
-            self.state = next_state;
+        match next_state {
+            // LikelyValidAttachReject is a special case of Disconnect so after handling any special
+            // behavior above, we transition to the standard Disconnect state.
+            State::LikelyValidAttachReject => self.state = State::Disconnect,
+            State::ImeisvRequest(_) | State::ImeisvResponse(_) => {}
+            _ => self.state = next_state,
         }
     }
 
@@ -347,26 +378,7 @@ impl Analyzer for ImsiRequestedAnalyzer {
                             if self.imeisv_requested
                                 && let Some(header) = ota_header
                             {
-                                let (event_type, message) = if is_ciphered(header) {
-                                    (
-                                        EventType::Informational,
-                                        "IMEISV requested with NAS integrity protection and ciphering, normal on some networks",
-                                    )
-                                } else if is_integrity_protected(header) {
-                                    (
-                                        EventType::Low,
-                                        "IMEISV requested with NAS integrity protection but without ciphering",
-                                    )
-                                } else {
-                                    (
-                                        EventType::High,
-                                        "IMEISV requested without NAS integrity protection",
-                                    )
-                                };
-                                self.flag = Some(Event {
-                                    event_type,
-                                    message: message.to_string(),
-                                });
+                                self.transition(State::ImeisvRequest(header), packet_num);
                             } else {
                                 self.transition(State::IdentityRequest, packet_num);
                             }
@@ -416,12 +428,8 @@ impl Analyzer for ImsiRequestedAnalyzer {
                         && let Some(header) = ul_nas_security_header(transfer)
                         && let Some(sent_at) = self.imeisv_response_at.take()
                         && within_ota_window(sent_at, timestamp)
-                        && !is_ciphered(header)
                     {
-                        self.flag = Some(Event {
-                            event_type: EventType::High,
-                            message: "IMEISV sent without NAS ciphering".to_string(),
-                        });
+                        self.transition(State::ImeisvResponse(header), packet_num);
                     }
                 }
 
