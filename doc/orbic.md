@@ -81,3 +81,23 @@ enabled. Instead, you can use:
 If you are using an installer prior to 0.7.0 or `orbic-usb` explicitly, you can
 obtain a root shell by running `adb shell` or `./installer util shell`. Then,
 inside of that shell you can run `/bin/rootshell` to obtain "fakeroot."
+
+## Changing the boot animation
+
+The boot animation is a 128x128 GIF compiled into `/usr/bin/qt_daemon` as the Qt
+resource `:/image/boot/poweron.gif` (78 frames, 21463 bytes). The script in
+`tools/orbic-boot-animation/` swaps it in place for the Rayhunter orca:
+
+```bash
+adb pull /usr/bin/qt_daemon
+python3 tools/orbic-boot-animation/patch_boot_logo.py qt_daemon
+adb push qt_daemon /tmp/qt_daemon
+adb shell '/bin/rootshell -c "cp /tmp/qt_daemon /usr/bin/qt_daemon && sync"'
+adb reboot
+```
+
+The Qt resource table stores the GIF's byte length, so the replacement has to be
+the same size; the bundled GIF is padded with a GIF comment block to match.
+Pass `--gif your.gif` to use a different 128x128 GIF (it must not be larger than
+the stock animation), and `--restore` to put the original back. The script keeps
+a `qt_daemon.orig` backup next to the binary.
